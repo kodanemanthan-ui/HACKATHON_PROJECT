@@ -3,15 +3,10 @@ import numpy as np
 import json
 from sklearn.ensemble import RandomForestRegressor
 
-# ==============================
-# LOAD DATA
-# ==============================
 df = pd.read_csv("mandi_data.csv")
 df["date"] = pd.to_datetime(df["date"])
 
-# ==============================
-# LOAD INPUT
-# ==============================
+
 with open("input.json") as f:
     user_input = json.load(f)
 
@@ -20,9 +15,7 @@ storage_days = user_input["storage_days"]
 
 market = user_input.get("preferred_market", "Nagpur")  # default
 
-# ==============================
-# FEATURE ENGINEERING
-# ==============================
+
 def create_features(df):
     df = df.sort_values("date")
     
@@ -34,9 +27,6 @@ def create_features(df):
     
     return df.dropna()
 
-# ==============================
-# MODEL
-# ==============================
 def train_model(df):
     features = ["lag1", "lag3", "lag7", "arrival", "rainfall", "temp", "day_of_week"]
     
@@ -48,9 +38,6 @@ def train_model(df):
     
     return model
 
-# ==============================
-# PREDICTION
-# ==============================
 def predict_days(model, df, days):
     predictions = []
     temp_df = df.copy()
@@ -76,27 +63,19 @@ def predict_days(model, df, days):
     
     return predictions
 
-# ==============================
-# PREP DATA
-# ==============================
+
 market_df = df[df["market"] == market].copy()
 market_df = create_features(market_df)
 
 model = train_model(market_df)
 
-# ==============================
-# CURRENT PRICE
-# ==============================
+
 today_price = market_df.iloc[-1]["price"]
 
-# ==============================
-# FORECAST
-# ==============================
+
 preds = predict_days(model, market_df, storage_days)
 
-# ==============================
-# DECISION LOGIC
-# ==============================
+
 best_day = int(np.argmax(preds)) + 1
 best_price = preds[best_day - 1]
 
@@ -120,9 +99,6 @@ else:
     decision = "SELL"
     reason = "Prices expected to drop"
 
-# ==============================
-# FORMAT OUTPUT
-# ==============================
 output = {
     "history": [
         {"day": -1, "price": round(today_price, 2)}
@@ -150,9 +126,7 @@ output = {
     }
 }
 
-# ==============================
-# PRINT OUTPUT
-# ==============================
+
 print(json.dumps(output, indent=2))
 
 

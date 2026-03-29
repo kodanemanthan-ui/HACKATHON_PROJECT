@@ -1,7 +1,6 @@
 {
-  "city": "Mumbai",
-  "crop": "Orange",
-  "quantity": 25,
-  "storage_days": 7
-  
+  "city": "Nagpur",
+  "quantity": 100,
+  "days": 5
 }
+

@@ -3,19 +3,25 @@ import numpy as np
 import json
 from sklearn.ensemble import RandomForestRegressor
 
+# ==============================
+# LOAD DATA
+# ==============================
 df = pd.read_csv("mandi_data.csv")
 df["date"] = pd.to_datetime(df["date"])
 
-
+# ==============================
+# LOAD INPUT
+# ==============================
 with open("input.json") as f:
     user_input = json.load(f)
 
+market = user_input["city"]
 quantity = user_input["quantity"]
-storage_days = user_input["storage_days"]
+days = user_input["days"]
 
-market = user_input.get("preferred_market", "Nagpur")  # default
-
-
+# ==============================
+# FEATURE ENGINEERING
+# ==============================
 def create_features(df):
     df = df.sort_values("date")
     
@@ -27,6 +33,9 @@ def create_features(df):
     
     return df.dropna()
 
+# ==============================
+# MODEL
+# ==============================
 def train_model(df):
     features = ["lag1", "lag3", "lag7", "arrival", "rainfall", "temp", "day_of_week"]
     
@@ -38,6 +47,9 @@ def train_model(df):
     
     return model
 
+# ==============================
+# PREDICTION
+# ==============================
 def predict_days(model, df, days):
     predictions = []
     temp_df = df.copy()
@@ -63,81 +75,86 @@ def predict_days(model, df, days):
     
     return predictions
 
-
+# ==============================
+# PREP DATA
+# ==============================
 market_df = df[df["market"] == market].copy()
 market_df = create_features(market_df)
 
 model = train_model(market_df)
 
-
+# ==============================
+# CURRENT PRICE
+# ==============================
 today_price = market_df.iloc[-1]["price"]
 
+# ==============================
+# FORECAST
+# ==============================
+preds = predict_days(model, market_df, days)
 
-preds = predict_days(model, market_df, storage_days)
+# ==============================
+# DECISION LOGIC
+# ==============================
+best_day_index = int(np.argmax(preds))
+best_price = preds[best_day_index]
 
-
-best_day = int(np.argmax(preds)) + 1
-best_price = preds[best_day - 1]
-
-# Profit calculations
 sell_today = today_price * quantity
-sell_future = best_price * quantity
+user_future = preds[-1] * quantity
+best_future = best_price * quantity
 
-# simple storage assumption
-storage_cost_per_day = 50
-storage_cost = storage_days * storage_cost_per_day
-
-sell_storage = sell_future - storage_cost
-
-best_profit = max(sell_today, sell_storage, sell_future)
-
-# Decision
 if best_price > today_price:
-    decision = "STORE"
-    reason = "Prices rising steadily"
+    decision_type = "STORE"
+    reason = "Prices increasing"
 else:
-    decision = "SELL"
+    decision_type = "SELL"
     reason = "Prices expected to drop"
 
+# ==============================
+# CHART DATA
+# ==============================
+chart = []
+
+# Past point
+chart.append({
+    "day": 0,
+    "price": round(today_price, 2),
+    "date": "Today",
+    "type": "past"
+})
+
+# Future points
+for i, p in enumerate(preds):
+    chart.append({
+        "day": i + 1,
+        "price": round(p, 2),
+        "date": f"Day {i+1}",
+        "type": "forecast"
+    })
+
+# ==============================
+# FINAL OUTPUT
+# ==============================
 output = {
-    "history": [
-        {"day": -1, "price": round(today_price, 2)}
-    ],
+    "chart": chart,
     
-    "forecast": [
-        {"day": i+1, "price": round(p, 2)} 
-        for i, p in enumerate(preds)
-    ],
-    
-    "decision": decision,
-    "best_day": best_day,
-    "reason": reason,
-    
-    "prices": {
-        "today": round(today_price, 2),
-        "selected_future": round(best_price, 2)
+    "decision": {
+        "type": decision_type,
+        "best_day": f"{best_day_index + 1} days later",
+        "reason": reason
     },
     
-    "profits": {
-        "sell_today": round(sell_today, 2),
-        "sell_storage": round(sell_storage, 2),
-        "sell_future": round(sell_future, 2),
-        "best": round(best_profit, 2)
+    "profit": {
+        "today": round(sell_today, 2),
+        "user": {
+            "label": f"After {days} days",
+            "value": round(user_future, 2)
+        },
+        "best": {
+            "label": "Best day",
+            "value": round(best_future, 2)
+        }
     }
 }
 
-
 print(json.dumps(output, indent=2))
-
-
-
-'''
-{
-  "city": "Mumbai",
-  "crop": "Orange",
-  "quantity": 25,
-  "storage_days": 7,
-  "preferred_market": "Mumbai"
-}
-
-'''
